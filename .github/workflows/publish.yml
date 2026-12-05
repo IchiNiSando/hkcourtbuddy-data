@@ -99,3 +99,12 @@ jobs:
           next=$((T0 + gap))
           now=$(date +%s); [ "$next" -gt "$now" ] && sleep $((next - now))
           gh workflow run publish.yml -R "${{ github.repository }}"
+
+      # Alert once per outage: only when the previous finished run was a success (the chain retries every 5 min).
+      - name: Notify (ntfy) on first failure
+        if: failure() && steps.guard.outputs.skip != '1'
+        run: |
+          prev=$(gh run list -R "${{ github.repository }}" --workflow publish.yml --status completed --limit 5 --json conclusion,databaseId -q '[.[]|select(.conclusion!="cancelled")|select(.databaseId!=${{ github.run_id }})][0].conclusion')
+          if [ "$prev" = "failure" ]; then echo "already alerted"; exit 0; fi
+          curl -s -m 15 -H "Title: hkcourtbuddy feed FAILED" -H "Priority: high" -H "Tags: warning" \
+            -d "publish-feed failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" https://ntfy.sh/sandolife-hkcourtbuddy-dfcaf1c5bb
