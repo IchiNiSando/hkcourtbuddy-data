@@ -67,10 +67,23 @@ jobs:
         env:
           FEED_SALT: ${{ secrets.FEED_SALT }}
           PREV_FEED_URL: https://raw.githubusercontent.com/${{ github.repository }}/data/feed.bin
+          WG_CONFIG_FALLBACK: ${{ secrets.WG_CONFIG_HK }}
         run: |
+          # Primary exit (WG_CONFIG, Macau) for attempts 1-2; if both fail, switch to the Hong Kong exit
+          # (WG_CONFIG_HK) for attempt 3. LCSD blocks exit IPs now and then, so a second route helps.
+          switch_exit() {
+            sudo wg-quick down wg0 || true
+            printf '%s\n' "$WG_CONFIG_FALLBACK" | sudo tee /etc/wireguard/wg0.conf >/dev/null
+            sudo chmod 600 /etc/wireguard/wg0.conf
+            sudo wg-quick up wg0
+          }
           for attempt in 1 2 3; do
             if python fetcher/fetch.py --enc feed.bin; then exit 0; fi
             echo "fetch attempt $attempt failed"
+            if [ "$attempt" = 2 ] && [ -n "$WG_CONFIG_FALLBACK" ]; then
+              echo "switching to the fallback exit"
+              switch_exit || echo "fallback exit failed to connect"
+            fi
             [ "$attempt" -lt 3 ] && sleep 60
           done
           exit 1
