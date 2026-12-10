@@ -1,0 +1,27 @@
+name: diag-direct
+
+# Temporary: what does LCSD say to the plain GitHub runner (no VPN)?
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "runner ip: $(curl -s -m 10 https://ipinfo.io/ip) $(curl -s -m 10 https://ipinfo.io/org)"
+          for d in 0 1 2; do
+            URL='https://www.smartplay.lcsd.gov.hk/rest/facility-catalog/api/v1/publ/facilities?distCode=&faCode=BADC&playDate='$(date -d "+$d day" +%F)
+            curl -s -m 25 -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36" -H "Channel: INTERNET" -H "Accept: application/json" -H "Accept-Language: zh-hk" -H "Origin: https://www.smartplay.lcsd.gov.hk" -w "\nHTTP %{http_code} in %{time_total}s\n" "$URL" | python3 -c "
+import sys,json
+t=sys.stdin.read(); body,_,meta=t.rpartition('\nHTTP ')
+try:
+    j=json.loads(body); print('+$d day: code=',j.get('code'),'message=',str(j.get('message'))[:80],'data=','yes' if j.get('data') else 'empty','| HTTP',meta.strip())
+except Exception as e:
+    print('+$d day: non-JSON', repr(body[:80]), '| HTTP', meta.strip())
+"
+          done
