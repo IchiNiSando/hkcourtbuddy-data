@@ -133,6 +133,7 @@ def main():
     dists, dists_en, failures = {}, {}, 0
     previous = load_previous()
     carried = []
+    fetched = {}  # "sport date" -> when that entry was really fetched, only for carried entries
     for sport, fa in SPORTS.items():
         out["sports"][sport] = {}
         # Official English names (venue ids are stable, so first + last date is enough).
@@ -155,6 +156,8 @@ def main():
                 if old:
                     out["sports"][sport][d] = old
                     carried.append(f"{sport} {d}")
+                    key = f"{sport} {d}"
+                    fetched[key] = ((previous or {}).get("fetched") or {}).get(key) or (previous or {}).get("updatedAt") or out["updatedAt"]
                 continue
             for v in venues.values():
                 if v["venueId"] in names_en:
@@ -168,6 +171,7 @@ def main():
     out["districts"] = dists
     out["districtsEn"] = dists_en
     if carried:
+        out["fetched"] = fetched
         out["carried"] = carried  # entries kept from the previous feed because their fetch failed
         # Districts are only learned from successful responses; keep the earlier ones too.
         for key, got in (("districts", dists), ("districtsEn", dists_en)):
